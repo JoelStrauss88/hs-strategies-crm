@@ -6,12 +6,30 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:push": "prisma db push",
+    "db:seed": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' prisma/seed.ts",
+    "db:studio": "prisma studio"
+  },
+  "prisma": {
+    "seed": "ts-node --compiler-options {\"module\":\"CommonJS\"} prisma/seed.ts"
   },
   "dependencies": {
+    "@netlify/plugin-nextjs": "^5.16.11",
+    "@prisma/client": "^5.22.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "bcryptjs": "^3.0.3",
+    "cookies-next": "^6.2.0",
+    "dotenv": "^18.0.10",
+    "jose": "^6.3.1",
+    "jsonwebtoken": "^9.0.3",
     "next": "16.5.1",
+    "prisma": "^5.22.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "ts-node": "^10.9.2"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

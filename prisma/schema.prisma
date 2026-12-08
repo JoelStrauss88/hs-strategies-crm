@@ -1,0 +1,481 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  PARTNER
+  ASSOCIATE
+  FINANCE
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  RFP_SUBMITTED
+  SHORTLISTED
+  DISQUALIFIED
+  CONVERTED
+}
+
+enum LeadSource {
+  SAM_GOV
+  NJ_PORTAL
+  NY_PORTAL
+  CT_PORTAL
+  LINKEDIN
+  REFERRAL
+  DIRECT
+  OTHER
+}
+
+enum ClientType {
+  CAMPAIGN
+  MUNICIPALITY
+  GOVERNMENT_AGENCY
+  CORPORATE_TECH
+  NONPROFIT
+  PAC
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PipelineStage {
+  PROSPECT
+  OUTREACH
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum RaceType {
+  PRESIDENTIAL
+  SENATE
+  CONGRESSIONAL
+  GUBERNATORIAL
+  STATE_SENATE
+  STATE_ASSEMBLY
+  MAYORAL
+  CITY_COUNCIL
+  SCHOOL_BOARD
+  BALLOT_MEASURE
+  OTHER
+}
+
+enum ActivityType {
+  CALL
+  MEETING
+  EMAIL
+  NOTE
+  TASK
+  SITE_VISIT
+  FUNDRAISER
+  BRIEFING
+}
+
+enum ServiceType {
+  SERVICE
+  RETAINER
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+  EXPIRED
+  REVISED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIAL
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum RecurringInterval {
+  NONE
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUAL
+  ANNUAL
+}
+
+enum PaymentMethod {
+  ACH
+  WIRE
+  CHECK
+  CREDIT_CARD
+  OTHER
+}
+
+enum FileCategory {
+  LOGO
+  CLIENT_ATTACHMENT
+  PAYMENT_PROOF
+  PROPOSAL_PDF
+  INVOICE_PDF
+  RFP_DOCUMENT
+  SUPPORTING_DOCUMENT
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  username  String   @unique
+  name      String
+  email     String?  @unique
+  password  String
+  role      Role     @default(ASSOCIATE)
+  avatar    String?
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assignedLeads     Lead[]      @relation("LeadAssignedTo")
+  assignedDeals     Deal[]      @relation("DealAssignedTo")
+  activities        Activity[]
+  createdQuotations Quotation[] @relation("QuotationCreator")
+  createdInvoices   Invoice[]   @relation("InvoiceCreator")
+  createdPayments   Payment[]   @relation("PaymentCreator")
+  uploadedFiles     StoredFile[] @relation("FileUploader")
+  auditLogs         AuditLog[]
+
+  @@map("users")
+}
+
+model Lead {
+  id                String     @id @default(uuid()) @db.Uuid
+  title             String
+  organization      String?
+  contactName       String
+  email             String?
+  phone             String?
+  status            LeadStatus @default(NEW)
+  source            LeadSource @default(DIRECT)
+  clientType        ClientType @default(MUNICIPALITY)
+  estimatedValue    Float?     @default(0)
+  rfpDeadline       DateTime?
+  rfpPortalUrl      String?
+  jurisdiction      String?
+  notes             String?
+  assignedToId      String?    @db.Uuid
+  convertedClientId String?    @db.Uuid
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  assignedTo      User?      @relation("LeadAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  convertedClient Client?    @relation("ClientConvertedLead", fields: [convertedClientId], references: [id], onDelete: SetNull)
+  activities      Activity[]
+
+  @@map("leads")
+}
+
+model Client {
+  id           String       @id @default(uuid()) @db.Uuid
+  code         String       @unique
+  name         String
+  organization String?
+  clientType   ClientType   @default(MUNICIPALITY)
+  email        String?
+  phone        String?
+  address      String?
+  city         String?
+  state        String?
+  ein          String?
+  status       ClientStatus @default(ACTIVE)
+  notes        String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  contacts       Contact[]
+  deals          Deal[]
+  quotations     Quotation[]
+  invoices       Invoice[]
+  activities     Activity[]
+  convertedLeads Lead[]       @relation("ClientConvertedLead")
+  files          StoredFile[] @relation("ClientFiles")
+
+  @@map("clients")
+}
+
+model Contact {
+  id        String   @id @default(uuid()) @db.Uuid
+  clientId  String   @db.Uuid
+  name      String
+  title     String?
+  email     String?
+  phone     String?
+  isPrimary Boolean  @default(false)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("contacts")
+}
+
+model Deal {
+  id           String        @id @default(uuid()) @db.Uuid
+  title        String
+  clientId     String        @db.Uuid
+  value        Float         @default(0)
+  stage        PipelineStage @default(PROSPECT)
+  probability  Int           @default(20)
+  raceType     RaceType?
+  jurisdiction String?
+  electionDate DateTime?
+  closeDate    DateTime?
+  notes        String?
+  assignedToId String?       @db.Uuid
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  client     Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  assignedTo User?       @relation("DealAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  quotations Quotation[]
+  activities Activity[]
+
+  @@map("deals")
+}
+
+model Activity {
+  id          String       @id @default(uuid()) @db.Uuid
+  type        ActivityType @default(NOTE)
+  subject     String
+  description String?
+  dueDate     DateTime?
+  isCompleted Boolean      @default(false)
+  leadId      String?      @db.Uuid
+  clientId    String?      @db.Uuid
+  dealId      String?      @db.Uuid
+  userId      String       @db.Uuid
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  lead     Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  client   Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deal     Deal?    @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("activities")
+}
+
+model Service {
+  id          String      @id @default(uuid()) @db.Uuid
+  code        String      @unique
+  name        String
+  description String?
+  type        ServiceType @default(SERVICE)
+  price       Float       @default(0)
+  unit        String      @default("month")
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  quotationItems QuotationItem[]
+  invoiceItems   InvoiceItem[]
+
+  @@map("services")
+}
+
+model Quotation {
+  id                String          @id @default(uuid()) @db.Uuid
+  quotationNumber   String          @unique
+  clientId          String          @db.Uuid
+  dealId            String?         @db.Uuid
+  date              DateTime        @default(now())
+  validUntil        DateTime
+  status            QuotationStatus @default(DRAFT)
+  revisionNumber    Int             @default(1)
+  parentQuotationId String?         @db.Uuid
+  subtotal          Float           @default(0)
+  discountType      String?         @default("FIXED")
+  discountValue     Float           @default(0)
+  discountAmount    Float           @default(0)
+  taxRate           Float           @default(0)
+  taxAmount         Float           @default(0)
+  totalAmount       Float           @default(0)
+  notes             String?
+  terms             String?
+  createdById       String          @db.Uuid
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  client          Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deal            Deal?           @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  createdBy       User            @relation("QuotationCreator", fields: [createdById], references: [id])
+  parentQuotation Quotation?      @relation("QuotationRevisions", fields: [parentQuotationId], references: [id], onDelete: SetNull)
+  revisions       Quotation[]     @relation("QuotationRevisions")
+  items           QuotationItem[]
+  invoices        Invoice[]
+
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  quotationId String    @db.Uuid
+  serviceId   String?   @db.Uuid
+  name        String
+  description String?
+  quantity    Float     @default(1)
+  unitPrice   Float     @default(0)
+  discount    Float     @default(0)
+  total       Float     @default(0)
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  service   Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@map("quotation_items")
+}
+
+model Invoice {
+  id                String            @id @default(uuid()) @db.Uuid
+  invoiceNumber     String            @unique
+  quotationId       String?           @db.Uuid
+  clientId          String            @db.Uuid
+  issueDate         DateTime          @default(now())
+  dueDate           DateTime
+  status            InvoiceStatus     @default(DRAFT)
+  subtotal          Float             @default(0)
+  discountAmount    Float             @default(0)
+  taxRate           Float             @default(0)
+  taxAmount         Float             @default(0)
+  totalAmount       Float             @default(0)
+  paidAmount        Float             @default(0)
+  balanceAmount     Float             @default(0)
+  notes             String?
+  terms             String?
+  isRecurring       Boolean           @default(false)
+  recurringInterval RecurringInterval @default(NONE)
+  billingDay        Int?
+  nextBillingDate   DateTime?
+  parentInvoiceId   String?           @db.Uuid
+  createdById       String            @db.Uuid
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  quotation Quotation?    @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  client    Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdBy User          @relation("InvoiceCreator", fields: [createdById], references: [id])
+  items     InvoiceItem[]
+  payments  Payment[]
+
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  invoiceId   String   @db.Uuid
+  serviceId   String?  @db.Uuid
+  name        String
+  description String?
+  quantity    Float    @default(1)
+  unitPrice   Float    @default(0)
+  discount    Float    @default(0)
+  total       Float    @default(0)
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@map("invoice_items")
+}
+
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  paymentNumber   String        @unique
+  invoiceId       String        @db.Uuid
+  amount          Float
+  paymentDate     DateTime      @default(now())
+  paymentMethod   PaymentMethod @default(ACH)
+  referenceNumber String?
+  notes           String?
+  proofFileId     String?       @db.Uuid
+  createdById     String        @db.Uuid
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  invoice   Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  createdBy User        @relation("PaymentCreator", fields: [createdById], references: [id])
+  proofFile StoredFile? @relation("PaymentProof", fields: [proofFileId], references: [id], onDelete: SetNull)
+
+  @@map("payments")
+}
+
+model StoredFile {
+  id           String       @id @default(uuid()) @db.Uuid
+  originalName String
+  internalName String       @unique
+  mimeType     String
+  size         Int
+  relativePath String
+  driver       String       @default("local")
+  category     FileCategory @default(SUPPORTING_DOCUMENT)
+  clientId     String?      @db.Uuid
+  uploadedById String?      @db.Uuid
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  client        Client?   @relation("ClientFiles", fields: [clientId], references: [id], onDelete: SetNull)
+  uploadedBy    User?     @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  paymentProofs Payment[] @relation("PaymentProof")
+
+  @@map("stored_files")
+}
+
+model FirmSetting {
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String   @default("H/S Strategies")
+  legalName         String?  @default("H/S Strategies LLC")
+  email             String?
+  phone             String?
+  website           String?  @default("hsstrategies.com")
+  address           String?
+  city              String?
+  state             String?  @default("NJ")
+  postalCode        String?
+  ein               String?
+  logoUrl           String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+  defaultTaxRate    Float    @default(0)
+  currency          String   @default("USD")
+  termsQuotation    String?  @default("This proposal is valid for 30 days. A signed agreement and 50% retainer are required to begin work.")
+  termsInvoice      String?  @default("Payment due within 30 days of invoice date. Thank you for your partnership.")
+  updatedAt         DateTime @updatedAt
+
+  @@map("firm_settings")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+}
